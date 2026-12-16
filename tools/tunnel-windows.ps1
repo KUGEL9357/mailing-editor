@@ -97,7 +97,7 @@ while (`$true) {
   # 2 minutes (IgnoreNew = never two copies), so a dead tunnel heals itself without a reboot.
   Remove-Item -LiteralPath (Join-Path ([Environment]::GetFolderPath('Startup')) 'MailingEditor tunnel.lnk') -ErrorAction SilentlyContinue
   $taskName = 'MailingEditor-Tunnel'
-  $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$tunnel`""
+  $action = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument "--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$tunnel`""
   $every = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 2)
   $set = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit ([TimeSpan]::Zero) -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -DontStopOnIdleEnd -Hidden
   try {
