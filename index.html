@@ -214,6 +214,7 @@ ol.blocks .btns{display:flex;flex-wrap:wrap;gap:4px}
       </div>
       <div id="smReady" hidden style="display:grid;gap:12px">
         <label for="smSubject">נושא המייל<input id="smSubject" type="text" autocomplete="off"></label>
+        <label for="smPreview">שורה מקדימה (מופיעה בתיבה ליד הנושא, עד 90 תווים)<input id="smPreview" type="text" autocomplete="off" maxlength="90"></label>
         <fieldset style="border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:0;min-width:0">
           <legend style="font-size:13px;color:var(--muted);padding:0 4px">לאילו רשימות (אפשר גם לבחור אחר כך בסמוב)</legend>
           <div id="smLists" style="display:grid;gap:4px;max-height:160px;overflow:auto"></div>
@@ -317,6 +318,11 @@ Object.assign(TYPES,{
   gstory:  {design:"grid", label:"כרטיס מהשטח", cardPhoto:true, fields:[["tag","תגית"],["title","כותרת",1]], defaults:{tag:"מהשטח", title:"כותרת הסיפור כאן"}},
   gdivider:{design:"grid", label:"מפריד", fields:[]},
   gcta:    {design:"grid", label:"כפתור פעולה", fields:[["button","טקסט הכפתור"],["link","קישור הכפתור (לאן הוא מוביל במייל)"]], defaults:{button:"טקסט הכפתור כאן ←", link:"https://autosuccess.cc"}},
+  // a question with up to 5 answers, each a whole clickable row (number, short title, one line under it, its own link)
+  gchoice: {design:"grid", label:"כרטיס בחירה", fields:[["title","שאלה",1],["subtitle","שורה מתחת לשאלה",1],
+             ...[1,2,3,4,5].flatMap(n=>[["t"+n,`תשובה ${n}: כותרת`],["d"+n,`תשובה ${n}: שורת הסבר`],["l"+n,`תשובה ${n}: קישור`]]),
+             ["mtext","שורה למי שהקישורים חסומים אצלה (מתחתיה המספרים)",1],["mto","לאיזו כתובת נשלחת התשובה במייל"],["msubj","נושא המייל (המספר נוסף בסוף)"]],
+            defaults:{title:"איפה את עומדת?",subtitle:"לחיצה אחת על מה שהכי מתאים לך",t1:"תשובה ראשונה",d1:"",l1:"https://autosuccess.cc",t2:"תשובה שנייה",d2:"",l2:"https://autosuccess.cc",t3:"",d3:"",l3:"",t4:"",d4:"",l4:"",t5:"",d5:"",l5:"",mtext:"",mto:"",msubj:""}},
   gfooter: {design:"grid", label:"תחתית", fields:[["name","שם"],["tagline","סלוגן"],["url","כתובת אתר"]],
             defaults:{name:"AutoSuccess", tagline:"אוטומציה שמרוויחה לך כסף", url:"autosuccess.cc"}}
 });
@@ -664,6 +670,34 @@ const R = {
     text(ctx,{t:f.button,x:300-bw/2+20,y:22.5+(H-bh)/2,w:bw-40,size:21,weight:700,color:b.btnInk,align:"center"});
     return 22.5+H+22.5;
   },
+  async gchoice(ctx,f){
+    const b=TB(), off=document.createElement("canvas").getContext("2d"), opts=choiceOpts(f);
+    let y=38;
+    y+=text(off,{t:f.title,x:50,y:0,w:500,size:22,weight:700});
+    const sh=text(off,{t:f.subtitle,x:50,y:0,w:500,size:15}); if(sh) y+=6+sh;
+    y+=18;
+    const rows=opts.map(o=>{ const th=text(off,{t:o.t,x:0,y:0,w:400,size:17,weight:700}), dh=text(off,{t:o.d,x:0,y:0,w:400,size:14});
+      const h=Math.max(60,th+(dh?4+dh:0)+28); const r={o,y,h,th}; y+=h+10; return r; });
+    const my=y+8, mh=choiceMail(f)? text(off,{t:f.mtext,x:50,y:0,w:500,size:14}) : 0;
+    const H=y-10+24-20+(mh? mh+68 : 0);
+    rect(ctx,20,20,560,H,18,b.soft);
+    if(mh){ text(ctx,{t:f.mtext,x:50,y:my,w:500,size:14,color:b.text,align:"center"});
+      opts.forEach((o,i)=>{ const x=300+((opts.length-1)/2-i)*52, cy=my+mh+30;
+        for(const [r,c] of [[21,b.ink],[19,"#ffffff"]]){ ctx.fillStyle=c; ctx.beginPath(); ctx.arc(x*S,cy*S,r*S,0,Math.PI*2); ctx.fill(); }
+        text(ctx,{t:String(i+1),x:x-17,y:cy-9,w:34,size:16,weight:700,color:b.ink,align:"center"}); }); }
+    let ty=38; ty+=text(ctx,{t:f.title,x:50,y:ty,w:500,size:22,weight:700,color:b.ink,align:"center"});
+    if(sh) text(ctx,{t:f.subtitle,x:50,y:ty+6,w:500,size:15,color:b.text,align:"center"});
+    rows.forEach(({o,y,h,th},i)=>{
+      rect(ctx,40,y,520,h,12,b.storyStroke); rect(ctx,42,y+2,516,h-4,10,"#ffffff");
+      ctx.fillStyle=b.ink; ctx.beginPath(); ctx.arc(528*S,(y+h/2)*S,17*S,0,Math.PI*2); ctx.fill();
+      text(ctx,{t:String(i+1),x:511,y:y+h/2-10,w:34,size:17,weight:700,color:b.pill,align:"center"});
+      const tt=y+14+(h-28-(th+(o.d?4+text(off,{t:o.d,x:0,y:0,w:400,size:14}):0)))/2;
+      text(ctx,{t:o.t,x:96,y:tt,w:400,size:17,weight:700,color:b.ink});
+      if(o.d) text(ctx,{t:o.d,x:96,y:tt+th+4,w:400,size:14,color:b.text});
+      text(ctx,{t:"←",x:56,y:y+h/2-11,w:30,size:20,weight:700,color:b.brand,align:"center"});
+    });
+    return 20+H+20;
+  },
   async gfooter(ctx,f){
     const b=TB(), icon=await loadImg("assets/grid-icon.png");
     rect(ctx,0,0,600,1000,0,b.footBg);
@@ -756,6 +790,7 @@ function setView(v){
   $("bannerFields").hidden=!m; $("bannerPreview").hidden=!m; $("dlBanner").hidden=!m; $("pillWrap").hidden=!m;
   openSet.clear(); fillAddTypes(); syncStyle(); render();
   if(!smSubjectTouched && !$("smReady").hidden) $("smSubject").value=defaultSubject();
+  $("smPreview").value=state.designs[view].preview||"";
   smShowLast();
 }
 document.querySelectorAll(".tabs button[data-view]").forEach(b=>b.addEventListener("click",()=>{ showGallery(false); setView(b.dataset.view); }));
@@ -1028,6 +1063,11 @@ async function cardImg(blk,f,side,w){
 }
 const sideCells = async (blk,f,w) => { const i=await cardImg(blk,f,true,w); return i? [["","width:16px"],[i,`width:${w}px;vertical-align:middle`]] : []; };
 const belowRow = async (blk,f,w) => { const i=await cardImg(blk,f,false,w); return i? `<div style="margin-top:18px">${i}</div>` : ""; };
+// the filled answers of a "כרטיס בחירה" (an answer with no title is left out)
+// readers whose filter blocks links answer by a ready-made email: one mailto per answer (shown only when text and address are filled)
+const choiceMail = f => String(f.mtext||"").trim() && /^[^\s@?&]+@[^\s@?&]+$/.test(String(f.mto||"").trim());
+const choiceMailto = (f,o,n) => `mailto:${f.mto.trim()}?subject=${encodeURIComponent(`${String(f.msubj||"התשובה שלי").trim()} ${n}`)}&body=${encodeURIComponent(`התשובה שלי: ${n}. ${o.t}`)}`;
+const choiceOpts = f => [1,2,3,4,5].map(n=>({t:f["t"+n]||"",d:f["d"+n]||"",l:f["l"+n]||""})).filter(o=>o.t.trim());
 const MAIL = {
   async banner(){
     if(BAL()) return MAIL.bannerBalanced();
@@ -1107,6 +1147,19 @@ const MAIL = {
     const c=await renderBlock({type:"gdivider",f:{}}); pubProgress(`מעלה תמונות (${++pubCount})…`);
     return tr(img(await publishImage(c),600,75,"")); },
   async gcta(f){ return tr(button(f.button,f.link,21),"22px 24px","text-align:center;"); },
+  // every part of a row is its own link to the same address (an <a> around a table is not reliable in mail clients)
+  async gchoice(f){ const b=TB();
+    const a=(href,inner,st="")=>`<a href="${esc(safeUrl(href))}" target="_blank" style="display:block;text-decoration:none;${st}">${inner}</a>`;
+    const rows=choiceOpts(f).map((o,i)=>`<div style="margin-top:${i?10:18}px">`+card(cols([
+      [a(o.l,`<span style="display:inline-block;width:34px;height:34px;line-height:34px;border-radius:17px;background:${b.ink};color:${b.pill};font-family:${FONT()};font-size:17px;font-weight:bold;text-align:center">${i+1}</span>`,"padding:13px 0"),"width:34px;vertical-align:middle"],
+      ["","width:14px"],
+      [a(o.l,P(o.t,{size:17,weight:700,lh:1.35})+P(o.d,{size:14,lh:1.4,mt:3}),"padding:13px 0"),"vertical-align:middle"],
+      [a(o.l,`<span style="font-family:Arial,sans-serif;font-size:20px;font-weight:bold;color:${b.brand}">←</span>`,"padding:13px 0;text-align:left"),"width:26px;vertical-align:middle"]]),
+      {bg:"#ffffff",radius:12,pad:"0 14px 0 12px",border:`border:2px solid ${b.storyStroke};`})+`</div>`).join("");
+    const mail = !choiceMail(f) ? "" : P(f.mtext,{size:14,lh:1.45,align:"center",mt:18})+
+      `<table role="presentation" align="center" dir="rtl" cellpadding="0" cellspacing="0" border="0" style="margin:8px auto 0"><tr>${choiceOpts(f).map((o,i)=>`<td style="padding:0 5px"><a href="${esc(choiceMailto(f,o,i+1))}" style="display:block;width:38px;height:38px;line-height:38px;border-radius:21px;background:#ffffff;border:2px solid ${b.ink};color:${b.ink};font-family:${FONT()};font-size:16px;font-weight:bold;text-align:center;text-decoration:none">${i+1}</a></td>`).join("")}</tr></table>`;
+    return tr(card(P(f.title,{size:22,weight:700,lh:1.35,align:"center"})+P(f.subtitle,{size:15,lh:1.45,align:"center",mt:6})+rows+mail,
+      {bg:b.soft,radius:18,pad:"20px 20px 24px"}),"20px 20px"); },
   async gfooter(f){ const b=TB(), site=String(f.url||"").trim();
     const url = site ? `<a href="${esc(safeUrl(/^https?:/i.test(site)?site:"https://"+site))}" target="_blank" style="color:${b.ink};text-decoration:none">${esc(site)}</a>` : "";
     return `<tr><td dir="rtl" bgcolor="${b.footBg}" style="background:${b.footBg};border-top:4px solid ${b.footLine};padding:7px 20px 22px;text-align:center">`+
@@ -1123,6 +1176,9 @@ async function fontFaceCss(){
       .map(r=>r.replace(/url\(([^)]+)\)/, (m,u)=>`url(${FONT_BASE}${u.replace(/^.*\//,"")})`)).join("\n");
   }catch(e){ return ""; }
 }
+// the inbox line next to the subject: hidden in the mail itself. The invisible filler keeps the first words of the issue out of it
+const preheader = t => !String(t||"").trim() ? "" :
+  `<div style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;color:${PAGE_BG}">${esc(t.trim())}${"&#847;&zwnj;&nbsp;".repeat(80)}</div>`;
 async function buildEmail(subject, progress){
   pubCount=0; pubOnSite=0; pubProgress=progress; pxCanvases.length=0;
   const rows=[];
@@ -1130,7 +1186,7 @@ async function buildEmail(subject, progress){
   for(const blk of cur()) rows.push(await MAIL[blk.type](styled(blk.f||{},blk.st),blk));
   return `<!DOCTYPE html><html dir="rtl" lang="he"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(subject)}</title>`+
     `<style>${await fontFaceCss()}\nbody{margin:0;padding:0}</style></head>`+
-    `<body style="margin:0;padding:0;background:${PAGE_BG}"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${PAGE_BG}"><tr><td align="center">`+
+    `<body style="margin:0;padding:0;background:${PAGE_BG}">${preheader(state.designs[view].preview)}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${PAGE_BG}"><tr><td align="center">`+
     `<table role="presentation" dir="rtl" width="600" cellpadding="0" cellspacing="0" border="0" style="width:600px;max-width:100%;background:${PAGE_BG}">${rows.join("")}</table>`+
     `</td></tr></table></body></html>`;
 }
@@ -1165,6 +1221,8 @@ async function smInit(){
   catch(e){ smShow(true,[]); smSet(e.http? "סמוב לא ענה: "+e.message : "אין כרגע חיבור לשרת.", "err"); }
 }
 $("smSubject").addEventListener("input",()=>{smSubjectTouched=true;});
+// kept with the issue (state.designs[tab].preview), so "עדכן את הדיוור האחרון" sends it again
+$("smPreview").addEventListener("input",e=>{ state.designs[view].preview=e.target.value; markDirty(); });
 { const r=document.createElement("div"); r.className="style-row"; r.append(mergePicker($("smSubject"),"נושא המייל")); $("smSubject").closest("label").after(r); }
 const smLoginShow = email => { $("smLoginState").textContent = email? "מחובר כ-"+email : "לא מחובר"; if(email) $("smLoginEmail").value=email; };
 $("smLoginSave").addEventListener("click",async()=>{
@@ -1300,7 +1358,10 @@ function migrate(s){
               grid:  {blocks: d.grid?.blocks   ? fixBlocks(d.grid.blocks)   : GRID_START()} };
   // the "images as code" tab starts as a copy of the grid issue, then is edited on its own
   s.designs.gridcode={blocks: d.gridcode?.blocks ? fixBlocks(d.gridcode.blocks) : structuredClone(s.designs.grid.blocks)};
-  for(const k of ["master","grid","gridcode"]) if(d[k]?.style==="balanced") s.designs[k].style="balanced";
+  for(const k of ["master","grid","gridcode"]) {
+    if(d[k]?.style==="balanced") s.designs[k].style="balanced";
+    if(typeof d[k]?.preview==="string" && d[k].preview) s.designs[k].preview=d[k].preview.slice(0,90);
+  }
   return s;
 }
 
