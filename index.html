@@ -309,13 +309,15 @@ ORDER.forEach(t=>TYPES[t].design="master");
 
 /* "גריד דיוור תוכן" (Canva DAHXOswyQ-I) — Canva works at 1200px there, so every number below is half of Canva's */
 Object.assign(TYPES,{
-  gheader: {design:"grid", label:"כותרת הדיוור", fields:[["title","שם הדיוור"],["subtitle","שורת משנה ({גיליון} = מספר הגיליון)"]],
-            defaults:{title:"דקה של סדר", subtitle:"גיליון {גיליון} | אוטומציה שמרוויחה לך כסף"}},
-  gpara:   {design:"grid", label:"פסקה", fields:[["text","טקסט",1]], defaults:{text:"שלום לך,\nכותבים כאן את הפסקה."}},
+  gheader: {design:"grid", label:"כותרת הדיוור", fields:[["title","שם הדיוור"],["subtitle","שורת משנה ({גיליון} = מספר הגיליון)"],["badge","תגית מעל השם (רשות, למשל: רק למי שנרשמה)"]],
+            defaults:{title:"דקה של סדר", subtitle:"גיליון {גיליון} | אוטומציה שמרוויחה לך כסף", badge:""}},
+  gpara:   {design:"grid", label:"פסקה", fields:[["text","טקסט",1],["ltext","קישור קטן מתחת לפסקה: הטקסט (רשות)"],["link","קישור קטן מתחת לפסקה: הכתובת"],["pimg","תמונה מתחת לפסקה: הכתובת (רשות)"]], defaults:{text:"שלום לך,\nכותבים כאן את הפסקה."}},
   gtip:    {design:"grid", label:"כרטיס טיפ", cardPhoto:true, fields:[["num","מספר"],["tag","תגית"],["title","כותרת",1]], defaults:{num:"01", tag:"טיפ", title:"כותרת הטיפ כאן"}},
   gtool:   {design:"grid", label:"כרטיס כלי", photo:true, cardPhoto:true, photoLabel:"לוגו הכלי", fields:[["tag","תגית"],["title","שם הכלי",1],["logoText","טקסט במקום לוגו (כשאין תמונה)"]],
             defaults:{tag:"כלי מומלץ", title:"שם הכלי כאן", logoText:"לוגו הכלי"}},
   gstory:  {design:"grid", label:"כרטיס מהשטח", cardPhoto:true, fields:[["tag","תגית"],["title","כותרת",1]], defaults:{tag:"מהשטח", title:"כותרת הסיפור כאן"}},
+  // text to copy as is (a prompt for Claude): a white card with a dashed frame, so it never reads as a heading
+  gprompt: {design:"grid", label:"כרטיס להעתקה", fields:[["tag","תגית"],["text","הטקסט להעתקה",1]], defaults:{tag:"📋 להעתיק ולהדביק בקלוד", text:"כאן הטקסט שמעתיקים."}},
   gdivider:{design:"grid", label:"מפריד", fields:[]},
   gcta:    {design:"grid", label:"כפתור פעולה", fields:[["button","טקסט הכפתור"],["link","קישור הכפתור (לאן הוא מוביל במייל)"]], defaults:{button:"טקסט הכפתור כאן ←", link:"https://autosuccess.cc"}},
   // a question with up to 5 answers, each a whole clickable row (number, short title, one line under it, its own link)
@@ -387,6 +389,11 @@ function loadImg(p){
   if(!imgCache[u]) imgCache[u] = new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=u;});
   return imgCache[u];
 }
+// newsletter images already on the CRM domain (approved in NetFree). The email uses the public address as is;
+// the canvas draws the copy publish.js keeps in data/nl-img (same origin, so the canvas stays exportable)
+const NL_IMG = /^https:\/\/app\.autosuccess\.cc\/nl-img\/([\w.-]+\.png)$/;
+const nlLocal = u => { const m=NL_IMG.exec(u||""); return m ? loadImg("data/nl-img/"+m[1]).catch(()=>null) : null; };
+const himgH = f => Math.min(400,Math.max(100,+f.himgH||220));
 function dateText(b){
   if(b.dateFormat==="custom") return b.customDate || "";
   if(!b.date) return "";
@@ -606,25 +613,46 @@ const R = {
   /* ----- "גריד דיוור תוכן" ----- */
   async gheader(ctx,f){
     const b=TB(), icon=await loadImg("assets/grid-icon.png");
+    const top=await nlLocal(f.himg), topH=top?himgH(f):0;
+    if(top){ ctx.drawImage(top,0,0,600*S,topH*S); ctx.save(); ctx.translate(0,topH*S); }
     const off=document.createElement("canvas").getContext("2d");
     const th=text(off,{t:f.title,x:65,y:0,w:380,size:30,weight:700});
-    const subTop=50+Math.max(th,34.8)+12.7, sub=restyle(f.subtitle,(f.subtitle||"").replaceAll("{גיליון}",b.issue));
+    const badge=String(f.badge??"").trim(), bdg=badge?33:0, tTop=50+bdg;
+    const subTop=tTop+Math.max(th,34.8)+12.7, sub=restyle(f.subtitle,(f.subtitle||"").replaceAll("{גיליון}",b.issue));
     const sh=text(off,{t:sub,x:65,y:0,w:380,size:14});
     const H=Math.max(150, subTop+sh-15+50.8);
     rect(ctx,20,15,560,H,18,b.headBg);
     if(b.headWave) wave(ctx,40,15+H-57.5,0.5,"M0,70 C60,70 90,10 160,10 C230,10 260,70 320,70",6,b.headWave,0.45);
     rect(ctx,467.5,15+H/2-47.5,95,95,16,"#ffffff");
     blend(ctx,icon,475,15+H/2-40,80,79);
-    text(ctx,{t:f.title,x:65,y:50,w:380,size:30,weight:700,color:b.headInk});
+    if(badge){ ctx.font=tFontCss(badge,700,13); const w=Math.max(60,ctx.measureText(badge).width/S+28), h=23;
+      rect(ctx,445-w,47,w,h,h/2,b.headInk);
+      text(ctx,{t:badge,x:445-w,y:47+(h-tSize(badge,13)*1.16)/2,w,size:13,weight:700,color:b.headBg,align:"center"}); }
+    text(ctx,{t:f.title,x:65,y:tTop,w:380,size:30,weight:700,color:b.headInk});
     const [sa,sr]=splitSub(sub);
     if(b.subAccent && sa){ ctx.font=tFontCss(sub,700,14); const wa=ctx.measureText(sa+" ").width/S;
       text(ctx,{t:restyle(sub,sa),x:65,y:subTop,w:380,size:14,weight:700,color:b.subAccent});
       text(ctx,{t:restyle(sub,sr),x:65,y:subTop,w:380-wa,size:14,color:b.headSub}); }
     else text(ctx,{t:sub,x:65,y:subTop,w:380,size:14,color:b.headSub});
-    return 15+H+15;
+    if(top) ctx.restore();
+    return topH+15+H+15;
+  },
+  async gprompt(ctx,f){
+    const b=TB(), tag=String(f.tag??"").trim(), tagH=tag?35:0;
+    const th=text(document.createElement("canvas").getContext("2d"),{t:f.text,x:44,y:0,w:512,size:16,lh:1.6});
+    const H=22+tagH+th+22;
+    rect(ctx,20,10,560,H,14,"#ffffff");
+    ctx.save(); ctx.strokeStyle=b.brand; ctx.lineWidth=2*S; ctx.setLineDash([8*S,6*S]); ctx.beginPath(); ctx.roundRect(21*S,11*S,558*S,(H-2)*S,13*S); ctx.stroke(); ctx.restore();
+    if(tag){ ctx.font=tFontCss(tag,700,13); const w=Math.max(60,ctx.measureText(tag).width/S+28);
+      rect(ctx,556-w,32,w,23,11.5,b.ink); text(ctx,{t:tag,x:556-w,y:32+(23-tSize(tag,13)*1.16)/2,w,size:13,weight:700,color:"#ffffff",align:"center"}); }
+    text(ctx,{t:f.text,x:44,y:32+tagH,w:512,size:16,color:b.text,lh:1.6});
+    return 10+H+10;
   },
   async gpara(ctx,f){
-    const h=text(ctx,{t:f.text,x:40,y:20,w:520,size:16,color:TB().text,lh:1.6});
+    let h=text(ctx,{t:f.text,x:40,y:20,w:520,size:16,color:TB().text,lh:1.6});
+    if(String(f.ltext??"").trim()) h+=8+text(ctx,{t:f.ltext,x:40,y:28+h,w:520,size:13,color:TB().brand,lh:1.6});
+    const pi=await nlLocal(f.pimg);
+    if(pi){ const ph=pi.naturalHeight*520/pi.naturalWidth; ctx.drawImage(pi,40*S,(34+h)*S,520*S,ph*S); h+=14+ph; }
     return 20+h+20;
   },
   async gtip(ctx,f,blk){
@@ -1121,14 +1149,22 @@ const MAIL = {
   /* ----- "גריד דיוור תוכן" ----- */
   async gheader(f){ const b=TB();
     // the newsletter agent's header image, already on the CRM domain (approved in NetFree): used as is, never re-uploaded
-    const himg = /^https:\/\/app\.autosuccess\.cc\/nl-img\/[\w.-]+\.png$/.test(f.himg||"") ? tr(img(f.himg,600,220,f.title)) : "";
+    const himg = NL_IMG.test(f.himg||"") ? tr(img(f.himg,600,himgH(f),f.title)) : "";
     // same picture as the classic wave, so it is already on Smoove's host; "images as code" draws it on the header colour
     const deco = b.headWave ? `<div style="text-align:left;margin-top:6px">${img(await art(160,40,ctx=>{ if(BAL()&&view==="gridcode") rect(ctx,0,0,160,40,0,b.headBg);
       wave(ctx,0,0,0.5,"M0,70 C60,70 90,10 160,10 C230,10 260,70 320,70",6,b.headWave,0.45); }),160,40,"","display:inline-block")}</div>` : "";
     return himg + tr(card(cols([[img(await iconBox(95,16,7.5),95,95,"AutoSuccess"),"width:95px;vertical-align:middle"],["","width:22px"],
-      [P(f.title,{size:30,weight:700,lh:1.2,color:b.headInk})+subH(restyle(f.subtitle,(f.subtitle||"").replaceAll("{גיליון}",b.issue)),b)+deco,"vertical-align:middle"]]),
+      [(String(f.badge??"").trim()?pillH(f.badge,b.headInk,b.headBg)+`<div style="height:10px;line-height:10px;font-size:1px">&nbsp;</div>`:"")+P(f.title,{size:30,weight:700,lh:1.2,color:b.headInk})+subH(restyle(f.subtitle,(f.subtitle||"").replaceAll("{גיליון}",b.issue)),b)+deco,"vertical-align:middle"]]),
       {bg:b.headBg,radius:18,pad:"26px 17px 10px 20px"}),"15px 20px"); },
-  async gpara(f){ return tr(P(f.text,{size:16,lh:1.6}),"20px 40px"); },
+  async gpara(f){
+    // optional small text link under the paragraph (empty in a regular issue)
+    const l=String(f.ltext??"").trim()? `<div style="margin-top:8px"><a href="${esc(safeUrl(f.link))}" target="_blank" style="color:${TB().brand};font-family:${FONT(f.ltext)};font-size:${tSize(f.ltext,13)}px;text-decoration:underline">${esc(f.ltext)}</a></div>` : "";
+    const pi=await nlLocal(f.pimg);
+    const pic=NL_IMG.test(f.pimg||"") ? img(f.pimg,520,pi?Math.round(pi.naturalHeight*520/pi.naturalWidth):"auto",f.palt||"","margin-top:14px") : "";
+    return tr(P(f.text,{size:16,lh:1.6})+l+pic,"20px 40px"); },
+  async gprompt(f){ const b=TB();
+    return tr(card(pillH(f.tag,b.ink,"#ffffff")+P(f.text,{size:16,lh:1.6,mt:String(f.tag??"").trim()?12:0}),
+      {bg:"#ffffff",radius:14,pad:"20px 22px",border:`border:2px dashed ${b.brand};`}),"10px 20px"); },
   async gtip(f,blk){ const b=TB();
     return tr(card(cols([[P(f.num,{size:60,weight:700,lh:1,color:b.tipNum,align:"center"}),"width:85px;vertical-align:middle"],["","width:10px"],
       [pillH(f.tag,b.ink,"#ffffff")+P(f.title,{size:26,weight:700,lh:1.3,mt:8}),"vertical-align:middle"],...await sideCells(blk,f,GSIDE)])+await belowRow(blk,f,520),{bg:b.soft,radius:14,pad:"22px 20px"}),"10px 20px"); },
